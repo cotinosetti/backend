@@ -42,26 +42,37 @@ import type { DocumentRead, Role } from "./types";
  * un admin puede loguearse con scope "read" y quedar SOLO LECTURA.
  */
 export function scopeAllowsWrite(scope: string | undefined): boolean {
-  // 🔓 TODO: "read write" contiene "write"; "read" no.
-  //   pista: scope?.split(" ").includes("write")
+   // Si el token no tiene permiso de escritura, devuelve false
+  if (!scope?.split(" ").includes("write")) {
+    return false;
+  }
   return true;
 }
 
 /** ¿Puede ver el panel de usuarios (GET /api/users)? Solo admin. */
 export function canManageUsers(role: Role | undefined): boolean {
-  // 🔓 TODO: role === "admin"
+  // Si el usuario no es administrador, no puede gestionar usuarios
+  if (role !== "admin") {
+    return false;
+  }
   return true;
 }
 
 /** ¿Puede cambiar el rol de otro usuario (PATCH /users/{id}/role)? Solo admin. */
 export function canChangeRole(role: Role | undefined): boolean {
-  // 🔓 TODO: role === "admin"
+  // Si el usuario no es administrador, no puede cambiar roles
+  if (role !== "admin") {
+    return false;
+  }
   return true;
 }
 
 /** ¿Puede BORRAR documentos (DELETE /api/documents/{id})? Solo admin. */
 export function canDelete(role: Role | undefined): boolean {
-  // 🔓 TODO: role === "admin"
+  // Si el usuario no es administrador, no puede eliminar documentos
+  if (role !== "admin") {
+    return false;
+  }
   return true;
 }
 
@@ -72,7 +83,10 @@ export function canDelete(role: Role | undefined): boolean {
  *   - un editor NO edita el privado de otro → false
  */
 export function canEdit(userId: number, doc: DocumentRead, role: Role | undefined): boolean {
-  // 🔓 TODO: doc.owner_id === userId || role === "admin"
+  // Si no es el dueño ni administrador, no puede editar
+  if (doc.owner_id !== userId && role !== "admin") {
+    return false;
+  }
   return true;
 }
 
@@ -82,6 +96,9 @@ export function canEdit(userId: number, doc: DocumentRead, role: Role | undefine
  * por su scope "read", que también bloquea la UI con scopeAllowsWrite.
  */
 export function canPublish(userId: number, doc: DocumentRead, role: Role | undefined): boolean {
-  // 🔓 TODO: doc.owner_id === userId || role === "admin"
+  // Si no es el dueño ni administrador, no puede publicar
+  if (doc.owner_id !== userId && role !== "admin") {
+    return false;
+  }
   return true;
 }

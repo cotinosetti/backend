@@ -32,7 +32,8 @@ router = APIRouter(prefix="/api", tags=["2 · Usuarios (admin)"])
 
 @router.get("/users", response_model=list[UserRead])
 def list_users(
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_role(Role.ADMIN))
+     # Solo permite el acceso a usuarios administradores
+    current_user: User = Depends(require_role(Role.ADMIN)),
 ):
     """Lista los usuarios de TU empresa (el storage filtra por tu tenant)."""
     return storage.list_users(tenant_id=current_user.tenant_id)
@@ -47,8 +48,12 @@ def get_user(
     user = storage.get_user_by_id(user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
-    # 🔓 TODO (tenancy): si user.tenant_id != current_user.tenant_id → 403.
-    #    Un admin de Acme NO puede ver a un usuario de Globex.
+    # Verifica que ambos usuarios pertenezcan a la misma empresa
+    if user.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El usuario pertenece a otra empresa"
+        )
     return user
 
 
@@ -56,7 +61,8 @@ def get_user(
 def change_role(
     user_id: int,
     body: RoleChange,
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_role(Role.ADMIN))
+    # Solo permite cambiar roles a usuarios administradores
+    current_user: User = Depends(require_role(Role.ADMIN)),
 ):
     """Cambia el rol de un usuario (la operación más sensible del sistema).
 
@@ -66,6 +72,11 @@ def change_role(
     user = storage.get_user_by_id(user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
-    # 🔓 TODO (tenancy): si user.tenant_id != current_user.tenant_id → 403.
+    # Impide modificar usuarios de otras empresas
+    if user.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El usuario pertenece a otra empresa"
+        )
     updated = storage.set_user_role(user_id, body.role)
     return updated
