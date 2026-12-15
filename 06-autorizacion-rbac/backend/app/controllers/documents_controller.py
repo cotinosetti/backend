@@ -48,7 +48,7 @@ router = APIRouter(prefix="/api", tags=["3 · Documentos"])
 )
 def create_document(
     body: DocumentCreate,
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_scope("write"))
+    current_user: User = Depends(require_scope("write")),# El token debe tener permiso de escritura
 ):
     """Crea un documento: draft privado a nombre tuyo, en TU empresa.
 
@@ -92,7 +92,21 @@ def get_document(
     doc = storage.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
-    # 🔓 TU CÓDIGO ACÁ (tenancy + object-level según las reglas de arriba).
+    # Verifica que el documento pertenezca a la misma empresa
+    if doc.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El documento pertenece a otra empresa"
+        )
+    # Si el documento es público, permite visualizarlo
+    if doc.visibility == "public":
+        return doc
+    # Si es privado, solo permite el acceso al dueño o al administrador
+    if doc.owner_id != current_user.id and current_user.role != Role.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No podés ver este documento"
+        )
     return doc
 
 
@@ -100,27 +114,44 @@ def get_document(
 def update_document(
     doc_id: int,
     body: DocumentUpdate,
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_scope("write"))
+    # El token debe tener permiso de escritura
+    current_user: User = Depends(require_scope("write")),
 ):
     """Edita un documento: solo el DUEÑO o un ADMIN de la empresa."""
     doc = storage.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
-    # 🔓 TODO: tenancy (403 si es de otra empresa).
-    # 🔓 TODO: object-level — ¿dueño o admin? si NO → 403 ("No podés editar este documento").
+    # Impide editar documentos de otras empresas
+    if doc.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El documento pertenece a otra empresa"
+        )
+    # Solo el dueño o un administrador puede editar el documento
+    if doc.owner_id != current_user.id and current_user.role != Role.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No podés editar este documento"
+        )
     return storage.update_document(doc_id, body)
 
 
-@router.delete("/documents/{doc_id}", response_model=DocumentRead)
+@router.delete("/documents/{doc_id}", response_model=DocumentRead, dependencies=[Depends(require_scope("write"))])  # Permiso de escritura
 def delete_document(
     doc_id: int,
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_role(Role.ADMIN)) + Depends(require_scope("write"))
+    # Solo un administrador puede eliminar documentos
+    current_user: User = Depends(require_role(Role.ADMIN)),
 ):
     """Borra un documento: SOLO admin (la matriz exige 403 para editor/viewer)."""
     doc = storage.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
-    # 🔓 TODO: tenancy — un admin de Acme no borra docs de Globex (403).
+    # Impide eliminar documentos de otras empresas
+    if doc.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El documento pertenece a otra empresa"
+        )
     deleted = storage.delete_document(doc_id)
     return deleted
 
@@ -128,7 +159,8 @@ def delete_document(
 @router.post("/documents/{doc_id}/publish", response_model=DocumentRead)
 def publish_document(
     doc_id: int,
-    current_user: User = Depends(get_current_user),  # 🔓 TODO: Depends(require_scope("write"))
+    # El token debe tener permiso de escritura
+    current_user: User = Depends(require_scope("write")),
 ):
     """Publica un documento: el DUEÑO publica lo suyo; el admin, cualquiera.
 
@@ -139,6 +171,16 @@ def publish_document(
     doc = storage.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
-    # 🔓 TODO: tenancy (403 si es de otra empresa).
-    # 🔓 TODO: object-level — ¿dueño o admin? si NO → 403 ("No podés publicar este documento").
+    # Impide publicar documentos de otras empresas
+    if doc.tenant_id != current_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El documento pertenece a otra empresa"
+        )
+    # Solo el dueño o un administrador puede publicar el documento
+    if doc.owner_id != current_user.id and current_user.role != Role.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No podés publicar este documento"
+        )
     return storage.set_document_published(doc_id, True)
